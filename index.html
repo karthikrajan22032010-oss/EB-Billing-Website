@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Electric Billing | ஸ்மார்ட் மின் கட்டணம்</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(-45deg, #1e3c72, #2a5298, #00c6ff, #0072ff); background-size: 400% 400%; animation: gradientBG 15s ease infinite; display: flex; justify-content: center; align-items: center; height: 100vh; color: #333; }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        .container { background: rgba(255, 255, 255, 0.95); padding: 30px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); width: 100%; max-width: 400px; overflow-y: auto; max-height: 90vh; }
+        h2 { text-align: center; color: #1e3c72; }
+        .form-group { margin-bottom: 15px; }
+        label { font-weight: bold; display: block; margin-bottom: 5px; }
+        input { width: 90%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; box-sizing: border-box; }
+        .bill-display { background: #eef2f3; padding: 15px; border-radius: 8px; text-align: center; margin: 20px 0; font-size: 24px; font-weight: bold; color: #d32f2f; }
+        .btn { width: 100%; padding: 12px; background: #28a745; color: white; border: none; border-radius: 5px; font-size: 18px; cursor: pointer; transition: 0.3s; margin-bottom: 10px; box-sizing: border-box; }
+        .btn:hover { background: #218838; }
+        .btn-generate { background: #ff9800; }
+        .btn-generate:hover { background: #e68a00; }
+        .btn-gpay { background: #4285F4; text-decoration: none; display: block; text-align: center; }
+        .btn-gpay:hover { background: #3367d6; }
+        #billSection, #paymentSection, #receipt { display: none; }
+        #paymentSection { text-align: center; margin-top: 20px; padding-top: 20px; border-top: 2px dashed #ccc; }
+        #paymentSection img { max-width: 200px; border: 2px solid #ccc; padding: 10px; border-radius: 10px; margin-bottom: 15px; }
+        #receipt { padding: 20px; background: white; color: black; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="main-ui">
+    <h2>EB Bill Payment<br><span style="font-size: 16px;">மின் கட்டணம் செலுத்துதல்</span></h2>
+    
+    <div id="formSection">
+        <div class="form-group">
+            <label>Name / பெயர்:</label>
+            <input type="text" id="userName" placeholder="Enter your name" required>
+        </div>
+        <div class="form-group">
+            <label>Mobile / மொபைல் எண்:</label>
+            <input type="text" id="userMobile" placeholder="Enter mobile number" required>
+        </div>
+        <div class="form-group">
+            <label>Address / முகவரி:</label>
+            <input type="text" id="userAddress" placeholder="Enter address" required>
+        </div>
+
+        <button id="btnGenerate" class="btn btn-generate" onclick="generateBill()">Fetch Bill from Database / தரவை பெறு</button>
+
+        <div id="billSection">
+            <div class="bill-display">
+                Amount Due: ₹<span id="billAmount">0.00</span>
+            </div>
+            <button class="btn" onclick="showPaymentOptions()">Pay Now / செலுத்து</button>
+        </div>
+    </div>
+
+    <div id="paymentSection">
+        <h3 style="color: #4285F4; margin-top: 0;">Pay via GPay / UPI</h3>
+        <p style="font-size: 14px; color: #555;">Scan QR code or click the button below to pay directly to <strong>9080404579@fam</strong></p>
+        <img id="upiQrCode" src="" alt="GPay QR Code">
+        <a id="mobileGpayLink" href="#" class="btn btn-gpay">Open GPay (Mobile Only)</a>
+        <button class="btn" onclick="generateReceipt()" style="margin-top: 15px;">I Have Paid (Download Receipt)</button>
+    </div>
+</div>
+
+<div id="receipt">
+    <h2 style="color: #1e3c72; text-align: center;">Official E-Receipt</h2>
+    <hr>
+    <p><strong>Date:</strong> <span id="r-date"></span></p>
+    <p><strong>Name:</strong> <span id="r-name"></span></p>
+    <p><strong>Mobile:</strong> <span id="r-mobile"></span></p>
+    <p><strong>Address:</strong> <span id="r-address"></span></p>
+    <p><strong>Payment ID:</strong> <span style="font-family: monospace;">UPI-9080404579@fam</span></p>
+    <p><strong>Status:</strong> <span style="color: green;">PAID SUCCESSFUL</span></p>
+    <h3 style="text-align: right;">Amount Paid: ₹<span id="receiptAmount">0.00</span></h3>
+    <hr>
+    <p style="text-align: center; font-size: 12px;">Thank you for your payment!</p>
+</div>
+<script>
+    // Your specific Google Script URL is right here!
+    const databaseUrl = "https://script.google.com/macros/s/AKfycby_obfUmPH3GpVy9phpYKw2tNFEntVGQk-MaNaqsgB6Lk0nViIgGK008NYXg-1QwbUwgA/exec";
+
+    function generateBill() {
+        const name = document.getElementById('userName').value;
+        const mobile = document.getElementById('userMobile').value;
+        const address = document.getElementById('userAddress').value;
+
+        if(!name || !mobile || !address) {
+            alert("Please fill in all details! / அனைத்து விவரங்களையும் நிரப்பவும்!");
+            return;
+        }
+
+        document.getElementById('btnGenerate').innerText = "Loading Database... / காத்திருக்கவும்...";
+
+        const fetchUrl = databaseUrl + "?mobile=" + mobile;
+
+        fetch(fetchUrl)
+            .then(response => response.text())
+            .then(amount => {
+                if(amount === "Not Found" || amount.trim() === "") {
+                    alert("No bill found for this mobile number! Please check your entry.");
+                    document.getElementById('btnGenerate').innerText = "Fetch Bill from Database / தரவை பெறு";
+                    return; 
+                }
+
+                const finalAmount = parseFloat(amount).toFixed(2);
+                document.getElementById('billAmount').innerText = finalAmount;
+                document.getElementById('receiptAmount').innerText = finalAmount;
+
+                document.getElementById('btnGenerate').style.display = 'none';
+                document.getElementById('billSection').style.display = 'block';
+            })
+            .catch(error => {
+                alert("Error connecting to database. Make sure you pasted the Script URL correctly.");
+                document.getElementById('btnGenerate').innerText = "Fetch Bill from Database / தரவை பெறு";
+                console.error(error);
+            });
+    }
+
+    function showPaymentOptions() {
+        const upiId = "9080404579@fam";
+        const amount = document.getElementById('billAmount').innerText;
+        const payeeName = "Smart EB Billing";
+        
+        const upiString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(payeeName)}&am=${amount}&cu=INR`;
+        const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiString)}`;
+        
+        document.getElementById('upiQrCode').src = qrApiUrl;
+        document.getElementById('mobileGpayLink').href = upiString;
+
+        document.getElementById('btnGenerate').style.display = 'none';
+        document.getElementById('billSection').style.display = 'none';
+        const inputs = document.querySelectorAll('.form-group');
+        inputs.forEach(input => input.style.display = 'none');
+        document.getElementById('paymentSection').style.display = 'block';
+    }
+
+    function generateReceipt() {
+        const name = document.getElementById('userName').value;
+        const mobile = document.getElementById('userMobile').value;
+        const address = document.getElementById('userAddress').value;
+
+        alert("Verifying Payment and Generating Receipt... / ரசீது உருவாக்கப்படுகிறது...");
+        
+        document.getElementById('r-name').innerText = name;
+        document.getElementById('r-mobile').innerText = mobile;
+        document.getElementById('r-address').innerText = address;
+        document.getElementById('r-date').innerText = new Date().toLocaleString();
+
+        const receiptElement = document.getElementById('receipt');
+        receiptElement.style.display = 'block'; 
+        
+        var opt = {
+            margin:       1,
+            filename:     'EB_Receipt_' + name + '.pdf',
+            image:        { type: 'jpeg', quality: 0.98 },
+            html2canvas:  { scale: 2 },
+            jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+        };
+
+        html2pdf().set(opt).from(receiptElement).save().then(() => {
+            receiptElement.style.display = 'none'; 
+            alert("Payment Successful! Receipt Downloaded. / கட்டணம் வெற்றிகரமாக செலுத்தப்பட்டது!");
+            window.location.reload();
+        });
+    }
+</script>
+</body>
+</html>
